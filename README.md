@@ -100,7 +100,6 @@ The nested DC sweep command used in the netlist is:
 
 *(If a Vim swap file warning appears while opening the file, you can clear it using `kill 5474` followed by `rm .day1_nfet_idvds_L2_W5.spice.swp` before reopening.)*
 
-<img width="955" height="910" alt="nfet_idvds_L2_W5_netlist" src="https://github.com/user-attachments/assets/874daa45-b6fb-4ff4-992c-7ef0580fe0c9" />
 
 ---
 
