@@ -119,7 +119,7 @@ ngspice 17 -> plot -vdd#branch
 
 ### Id vs. Vds Output Plot
 
-<img width="892" height="917" alt="Screenshot 2026-12-17 165556" src="https://github.com/user-attachments/assets/249cf13f-48ea-4e4d-b2cf-15cb2344c096" />
+<img width="955" height="910" alt="nfet_idvds_plot" src="https://github.com/user-attachments/assets/0bf686dd-7c55-4a4f-832a-a1f0c50db411" />
 
 ### Zoomed-In Curve Analysis
 
