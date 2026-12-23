@@ -1,162 +1,128 @@
-# Day 3 — CMOS Inverter: Voltage Transfer Characteristics (VTC) & Switching Dynamics
+# Day 4 — CMOS Inverter Static Behaviour & Noise Margin Analysis (SKY130)
 
 ## Workshop Summary
 | Attribute | Details |
 | :--- | :--- |
 | **Course** | CMOS Circuit Design and SPICE Simulations using Sky130 |
-| **Module** | Day 03 – CMOS Switching Characteristics and VTC |
+| **Module** | Day 04 – CMOS Noise Margin Robustness Evaluation |
 | **PDK** | SkyWater SKY130 (`sky130_fd_pr`, `tt` corner) |
 | **Simulator** | Ngspice |
 | **Environment** | Ubuntu Linux (`~/sky130CircuitDesignWorkshop/design`) |
 
-Day 3 bridges foundational CMOS inverter theory with hands-on transistor-level simulation using the SKY130 PDK. It covers complementary PMOS/NMOS operation, Voltage Transfer Characteristics (VTC), switching threshold derivation, the impact of transistor sizing ratios on rise/fall delays, and both DC and transient SPICE analyses.
+Day 4 evaluates the static robustness of a CMOS inverter against unwanted voltage disturbances (noise). It covers ideal versus practical Voltage Transfer Characteristics (VTC), voltage threshold definitions (`VIL`, `VIH`, `VOL`, `VOH`), Noise Margin High (`NMH`) and Noise Margin Low (`NML`), unity-gain points, the impact of PMOS-to-NMOS sizing ratios on switching threshold and noise margins, and a practical DC sweep simulation using the SKY130 PDK in Ngspice[cite: 15, 16, 17, 18, 19].
 
 ---
 
 ## Core Concepts & Learning Goals
-* Construct and interpret a CMOS inverter SPICE netlist with proper node naming (`in`, `out`, `vdd`, `0`).
-* Understand complementary pull-up (PMOS) and pull-down (NMOS) behavior across all five operating regions.
-* Relate PMOS-to-NMOS sizing ratios (Wp / Wn) to drive strength, switching threshold (Vm), and propagation delays.
-* Run **DC sweep simulations** in Ngspice to extract the VTC curve.
-* Run **transient pulse simulations** in Ngspice to verify time-domain inversion and load charging/discharging.
+- Contrast ideal (infinite slope) and practical (finite slope) CMOS inverter VTC curves[cite: 15].
+- Define and interpret `VIL`, `VIH`, `VOL`, and `VOH` along with the undefined input region[cite: 15, 16].
+- Calculate Noise Margin High (`NMH`) and Noise Margin Low (`NML`) using the unity-gain (`slope = -1`) points[cite: 16].
+- Analyze how noise bumps behave within `NML`, `NMH`, and the undefined region[cite: 16].
+- Compare theoretical PMOS-to-NMOS sizing ratios against `NMH`, `NML`, and switching threshold (`Vm`)[cite: 17].
+- Run a DC sweep simulation of a SKY130 CMOS inverter in Ngspice to inspect its VTC curve[cite: 18, 19].
 
 ---
 
-## 1. CMOS Inverter Structure & Node Setup
-A standard CMOS inverter pairs two complementary MOSFETs whose gates share the input and whose drains form the output:
+## 1. Theory — Static Behaviour & Voltage Thresholds
 
-| Node | Role in Circuit |
+### Ideal vs. Practical Inverter Characteristics
+- **Ideal case:** The transition from `Vdd` to `0` happens instantaneously at the switching threshold, producing an **infinite slope** (`(Vdd - 0) / 0 = ∞`)[cite: 15].
+- **Practical case:** The transition occurs over a finite input voltage range, resulting in a **finite slope** in the VTC curve[cite: 15].
+
+### Four Key Voltage Parameters
+| Parameter | Full Name | Meaning |
+| :--- | :--- | :--- |
+| **`VIL`** | Input Low Voltage | Maximum input voltage still recognized as logic `0`[cite: 15] |
+| **`VIH`** | Input High Voltage | Minimum input voltage still recognized as logic `1`[cite: 15] |
+| **`VOL`** | Output Low Voltage | Maximum output voltage representing logic `0`[cite: 15] |
+| **`VOH`** | Output High Voltage | Minimum output voltage representing logic `1`[cite: 15] |
+
+**Logic-Level Interpretation:**
+- Any **output** voltage between `VOH` and `Vdd` is treated as **logic `1`**, and between `0` and `VOL` as **logic `0`**[cite: 15].
+- Any **input** voltage between `VIH` and `Vdd` is treated as **logic `1`**, and between `0` and `VIL` as **logic `0`**[cite: 15].
+- The region between `VIL` and `VIH` is the **undefined region**, where logic interpretation is not reliable[cite: 16].
+
+---
+
+## 2. Theory — Noise Margins & Unity-Gain Points
+
+Noise margin defines how much unwanted voltage disturbance (noise) a signal can tolerate while still being interpreted correctly[cite: 16]. On a practical VTC curve, `VIL` and `VIH` occur at the two **unity-gain points** where the slope is `-1` (`dVout / dVin = -1`)[cite: 16].
+
+- **Noise Margin High (`NMH`):** `NMH = VOH - VIH` — Any voltage in this range is detected as **logic `1`**[cite: 16].
+- **Noise Margin Low (`NML`):** `NML = VIL - VOL` — Any voltage in this range is detected as **logic `0`**[cite: 16].
+
+### Noise Bump Summary
+| Noise Bump Height / Region | Resulting Logic Interpretation |
 | :--- | :--- |
-| `in` | Gate input driving both PMOS and NMOS |
-| `out` | Shared drain output driving the capacitive load (Cload) |
-| `vdd` | Positive power supply rail (connected to PMOS source/body) |
-| `0` | Ground reference (connected to NMOS source/body) |
+| Between `VOL` and `VIL` (`NML` range) | Detected as **logic `0`**[cite: 16] |
+| Between `VIL` and `VIH` (Undefined region) | Output logic is **undefined**[cite: 16] |
+| Between `VIH` and `VOH` (`NMH` range) | Detected as **logic `1`**[cite: 16] |
 
 ---
 
-## 2. Theory: Sizing, VTC & Operating Regions
+## 3. Theory — Transistor Sizing vs. Noise Margin & `Vm`
 
-### Theoretical Sizing Comparison (2.5 V, TSMC 0.25 µm reference)
-Drive strength scales with a transistor's W/L ratio. Increasing the PMOS width strengthens the pull-up network to compensate for lower hole mobility relative to electron mobility:
+From the handwritten theoretical sizing analysis:
 
-| Configuration | Wn | Wp | Ln = Lp | (Wp/Lp) / (Wn/Ln) | Approx. Vm |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| Equal Sizing | 0.375 µm | 0.375 µm | 0.25 µm | 1.0× | ~0.98 V |
-| Wider PMOS | 0.375 µm | 0.9375 µm | 0.25 µm | 2.5× | ~1.20 V |
-
-### Five Operating Regions of a CMOS Inverter
-As Vin sweeps from `0` to VDD, the inverter transitions through five distinct regions:
-
-| Region | PMOS State | NMOS State |
-| :---: | :--- | :--- |
-| **1** | Linear | Cut-off |
-| **2** | Linear | Saturation |
-| **3** | Saturation | Saturation |
-| **4** | Saturation | Linear |
-| **5** | Cut-off | Linear |
-
-At the **switching threshold (Vm)**, Vin = Vout = Vm, and both transistors carry equal current (Idsp + Idsn = 0).
-
-### Sizing Ratio vs. Delay Trade-off
-From the theoretical hand calculations (neglecting channel-length modulation):
-
-| PMOS Sizing Ratio | Rise Delay | Fall Delay | Vm |
+| PMOS/NMOS Ratio (`Wp/Lp` vs `Wn/Ln`) | `NMH` (V) | `NML` (V) | `Vm` (V) |
 | :---: | :---: | :---: | :---: |
-| 1× | 148 ps | 71 ps | 0.99 V |
-| 2× | 80 ps | 76 ps | 1.20 V |
-| 3× | 57 ps | 80 ps | 1.25 V |
-| 4× | 45 ps | 84 ps | 1.35 V |
-| 5× | 37 ps | 88 ps | 1.40 V |
+| 1× (`Wn/Ln`) | 0.30 | 0.30 | 0.99 |
+| 2× (`2Wn/Ln`) | 0.35 | 0.30 | 1.20 |
+| 3× (`3Wn/Ln`) | 0.40 | 0.30 | 1.25 |
+| 4× (`4Wn/Ln`) | 0.42 | 0.27 | 1.30 |
+| 5× (`5Wn/Ln`) | 0.42 | 0.27 | 1.44 |[cite: 17]
 
-Widening the PMOS sharply cuts rise delay while slightly increasing fall delay; around a **2× ratio**, rise and fall delays are well balanced.
+**Observations:**
+- At **1× sizing** (`Wp/Lp = Wn/Ln`), `NMH` and `NML` are equal (`0.30 V` each) with `Vm = 0.99 V` (common in balanced digital design)[cite: 17].
+- Increasing the PMOS width strengthens the pull-up network, shifting `Vm` higher and generally increasing `NMH` while slightly lowering `NML` at higher ratios[cite: 17].
 
 ---
 
-## 3. Lab 1 — SKY130 CMOS Inverter DC Analysis (VTC)
+## 4. Practical Lab — SKY130 CMOS Inverter Noise Margin DC Analysis
 
-### Circuit Parameters
+### Circuit & Simulation Parameters
 | Parameter | Value |
 | :--- | :--- |
-| **PMOS (`sky130_fd_pr__pfet_01v8`)** | `w = 0.84` µm, `l = 0.15` µm |
+| **PMOS (`sky130_fd_pr__pfet_01v8`)** | `w = 1` µm, `l = 0.15` µm |
 | **NMOS (`sky130_fd_pr__nfet_01v8`)** | `w = 0.36` µm, `l = 0.15` µm |
-| **Sizing Ratio (Wp / Wn)** | `0.84 / 0.36 ≈ 2.33` |
 | **Supply Voltage (`Vdd`)** | 1.8 V |
 | **Load Capacitance (`Cload`)** | 50 fF |
 | **Process Corner / Temp** | `tt` / 27 °C |
-| **DC Sweep** | `.dc Vin 0 1.8 0.01` |
+| **DC Sweep** | `.dc Vin 0 1.8 0.01` |[cite: 18]
 
 ### Commands Used
 ```bash
 cd ~/sky130CircuitDesignWorkshop/design
-vim day3_inv_vtc_Wp084_Wn036.spice
-ngspice day3_inv_vtc_Wp084_Wn036.spice
+ls
+vim day4_inv_noisemargin_wp1_wn036.spice
+ngspice day4_inv_noisemargin_wp1_wn036.spice
 ```
 Inside Ngspice:
 ```spice
 plot out vs in
 ```
 
-### DC Netlist (`day3_inv_vtc_Wp084_Wn036.spice`)
-<img width="955" height="910" alt="day3_inv_vtc_Wp084_Wn036_netlist" src="https://github.com/user-attachments/assets/a2d76965-06d4-40f0-a715-5bc8a65943a6" />
+### DC Netlist (`day4_inv_noisemargin_wp1_wn036.spice`)
+
+<img width="955" height="910" alt="day4_inv_noisemargin_wp1_wn036_netlist" src="https://github.com/user-attachments/assets/1f061dbc-f85f-477c-9eb5-82a3f80960d3" />
 
 
 ### VTC Simulation Output
 
-<img width="955" height="910" alt="day3_inv_vtc_Wp084_Wn036_plot" src="https://github.com/user-attachments/assets/732b21f0-5f5d-4350-b239-1fe39b8d8035" />
-
-
-**Observations:**
-* For low `in` (0 V to ~0.6 V), `out` holds firmly at `1.8 V`.
-* As `in` rises past ~0.8 V, `out` transitions sharply downward toward `0 V`.
-* The observed switching threshold is roughly **Vm ≈ 0.87 V**, closely matching the ideal midpoint VDD/2 = 0.90 V thanks to the ~2.33× PMOS-to-NMOS sizing ratio.
-
----
-
-## 4. Lab 2 — SKY130 CMOS Inverter Transient Analysis
-
-### Input Pulse & Simulation Setup
-Using the same SKY130 inverter sizing and 50 fF load, the DC input is replaced with a periodic pulse source:
-```spice
-Vin in 0 PULSE(0V 1.8V 0 0.1ns 0.1ns 2ns 4ns)
-.tran 1n 10n
-```
-
-| Pulse Parameter | Value |
-| :--- | :--- |
-| Initial / Pulsed Voltage | 0 V / 1.8 V |
-| Delay Time | 0 ns |
-| Rise / Fall Time | 0.1 ns / 0.1 ns |
-| Pulse Width | 2 ns |
-| Period | 4 ns |
-| Simulation Window | 10 ns |
-
-### Commands Used
-```bash
-cd ~/sky130CircuitDesignWorkshop/design
-vim day3_inv_tran_Wp084_Wn036.spice
-ngspice day3_inv_tran_Wp084_Wn036.spice
-```
-Inside Ngspice:
-```spice
-plot in out
-```
-
-### Transient Netlist (`day3_inv_tran_Wp084_Wn036.spice`)
-![Transient Netlist](day3_inv_tran_Wp084_Wn036_netlist.png)<img width="955" height="910" alt="day3_inv_tran_Wp084_Wn036_netlist" src="https://github.com/user-attachments/assets/e7a542b2-c314-44e5-a0f1-ebb0f9aff867" />
-
-
-### Transient Waveform Output
-<img width="955" height="910" alt="day3_inv_tran_Wp084_Wn036_plot" src="https://github.com/user-attachments/assets/3fdf0578-b9f8-47b8-b48d-e90b217b04e2" />
-
-
+<img width="955" height="910" alt="day4_inv_noisemargin_wp1_wn036_plot" src="https://github.com/user-attachments/assets/71ca159d-106f-4278-80ff-47175d180206" />
 
 **Observations:**
-* The output waveform (`out`, red) cleanly inverts the input pulse (`in`, blue) across multiple cycles from 0 ns to 10 ns.
-* Finite rise and fall slopes are visible on `out` as the PMOS charges and the NMOS discharges the `50 fF` load capacitor.
+- For low `in` (0 V to ~0.6 V), `out` stays at `1.8 V`[cite: 19].
+- Between ~0.8 V and ~1.0 V, `out` drops sharply toward `0 V`, showing the finite transition slope of a practical SKY130 CMOS inverter[cite: 15, 19].
+- For `in` above ~1.2 V, `out` settles near `0 V`[cite: 19].
 
 ---
 
 ## Key Takeaways
-* Properly sizing the PMOS wider than the NMOS (~2.33× in SKY130) centers the switching threshold near VDD/2 and balances rise/fall transitions.
-* DC sweep analysis (`.dc`) verifies static noise/switching behavior via the VTC curve.
-* Transient analysis (`.tran`) confirms dynamic logic inversion and reveals RC charging/discharging effects introduced by the load capacitance.
+- Practical CMOS inverters exhibit a finite VTC slope, creating an undefined region between `VIL` and `VIH` where logic levels are not guaranteed[cite: 15, 16].
+- `NMH = VOH - VIH` and `NML = VIL - VOL` quantify how well the inverter rejects noise bumps while preserving valid `1` and `0` logic levels[cite: 16].
+- PMOS-to-NMOS sizing directly governs the trade-off between `NMH`, `NML`, and the switching threshold `Vm`[cite: 17].
+
+---
+
+**Tools & Technologies:** Ngspice | SkyWater SKY130 PDK | CMOS Inverter | DC Sweep Analysis | VTC | Noise Margin Analysis[cite: 18, 19]
