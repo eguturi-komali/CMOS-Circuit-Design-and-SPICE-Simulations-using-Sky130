@@ -141,8 +141,8 @@ Inside Ngspice:
 plot in out
 ```
 
-### Transient Netlist (`day3_inv_tran_Wp084_Wn036.spice`)
-![Transient Netlist](day3_inv_tran_Wp084_Wn036_netlist.png)<img width="955" height="910" alt="day3_inv_tran_Wp084_Wn036_netlist" src="https://github.com/user-attachments/assets/e7a542b2-c314-44e5-a0f1-ebb0f9aff867" />
+### Transient Netlist 
+<img width="955" height="910" alt="day3_inv_tran_Wp084_Wn036_netlist" src="https://github.com/user-attachments/assets/e7a542b2-c314-44e5-a0f1-ebb0f9aff867" />
 
 
 ### Transient Waveform Output
